@@ -19,6 +19,7 @@
 #define DHT11_DATA_SIZE 5
 
 static volatile sig_atomic_t running = 1;
+static int wdt_fd = -1;    /* 看门狗:主循环活着才喂狗 */
 
 static void handle_signal(int signal_number)
 {
@@ -220,6 +221,13 @@ int main(int argc, char **argv)
     signal(SIGINT, handle_signal);
     signal(SIGTERM, handle_signal);
     signal(SIGPIPE, SIG_IGN);
+
+    /* 打开看门狗:打开即启动 60s 倒计时,主循环喂狗 */
+    wdt_fd = open("/dev/watchdog", O_WRONLY);
+    if (wdt_fd < 0) {
+        fprintf(stderr, "Cannot open /dev/watchdog: %s; continuing without it\n",
+                strerror(errno));
+    }
     clock_gettime(CLOCK_MONOTONIC, &next_sample);
     next_sample = add_milliseconds(next_sample, 1000);
 
@@ -257,6 +265,10 @@ int main(int argc, char **argv)
             perror("select");
             break;
         }
+
+        /* 主循环活着 = 系统健康,喂狗;死锁/崩溃则 60s 后硬件复位 */
+        if (wdt_fd >= 0)
+            write(wdt_fd, "1", 1);
 
         if (ready > 0 && FD_ISSET(server_fd, &read_fds)) {
             int accepted_fd = accept(server_fd, NULL, NULL);
@@ -311,5 +323,9 @@ cleanup:
     if (server_fd >= 0) close(server_fd);
     if (input_fd >= 0) close(input_fd);
     if (dht11_fd >= 0) close(dht11_fd);
+    if (wdt_fd >= 0) {
+        write(wdt_fd, "V", 1);   /* magic close:正常退出停狗,防止误复位 */
+        close(wdt_fd);
+    }
     return running ? EXIT_FAILURE : EXIT_SUCCESS;
 }
