@@ -18,8 +18,8 @@ typedef unsigned char  uint8_t;
 
 #define DEV_DTS_NODE_PATH    "/dht11"               
 #define DEV_PIN_DTS_NAME     "dht11-gpios"       
-#define DEV_NAME             "dht11"                 
-#define DEV_DTS_COMPATIBLE   "xgj,dht11"             
+#define DEV_NAME             "mydht11"               /* 避开内核自带的 100ask_dht11 驱动,独立节点 */
+#define DEV_DTS_COMPATIBLE   "my,dht11"              /* 必须与板上设备树节点 compatible 一致 */
 
 
 
@@ -210,19 +210,19 @@ static ssize_t _drv_read(struct file *filp, char __user *buf, size_t size, loff_
         goto failed1;
     }
     
-    /* 将数据拷贝回用户空间 */
-	if (copy_to_user(buf, data, 5)) 
-    {
-        ret = -EFAULT;
-    } 
-    else 
-    {
-        ret = 5;
+    /* 将数据拷贝回用户空间:用 put_user(内联宏)替代 copy_to_user,
+     * 避免 __copy_to_user 符号未导出的问题(该内核树 uaccess 未导出此符号) */
+    for (i = 0; i < 5; i++) {
+        if (put_user(data[i], buf + i)) {
+            ret = -EFAULT;
+            return ret;
+        }
     }
+    ret = 5;
 
     return ret;
 failed1:
-    spin_unlock_irqrestore(&dht11_dev.lock, flags);
+    /* 注意:锁已在采样完成后释放(见上),此处不可重复解锁 */
     return ret;
 }
 

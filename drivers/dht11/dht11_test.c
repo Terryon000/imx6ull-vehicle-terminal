@@ -8,7 +8,7 @@
 #include <poll.h>
 #include <stdint.h>
 
-#define DEV_NAME   "/dev/dht11"
+#define DEV_NAME   "/dev/mydht11"
 
 void sleep_ms(unsigned int ms)
 {
